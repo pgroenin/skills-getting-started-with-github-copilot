@@ -33,7 +33,7 @@ From the repository root, install the dependencies with `pip install -r requirem
 then run:
 
 ```
-python -m unittest discover -s tests -v
+python -m pytest tests -v
 ```
 
 ## API Endpoints
