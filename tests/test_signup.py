@@ -1,5 +1,6 @@
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -30,6 +31,7 @@ class SignupTests(unittest.TestCase):
         second = self.signup("Test Club")
 
         self.assertEqual(first.status_code, 200)
+        self.assertEqual(first.json(), {"message": "Signed up student@example.com for Test Club"})
         self.assertEqual(second.status_code, 400)
         self.assertEqual(second.json()["detail"], "Student is already signed up for this activity")
         self.assertEqual(activities["Test Club"]["participants"], ["student@example.com"])
@@ -56,6 +58,7 @@ class SignupTests(unittest.TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"message": "Unregistered student@example.com from Test Club"})
         self.assertEqual(activities["Test Club"]["participants"], [])
         self.assertEqual(activities["Other Club"]["participants"], ["student@example.com"])
         self.assertEqual(self.signup("Test Club").status_code, 200)
@@ -85,6 +88,27 @@ class SignupTests(unittest.TestCase):
 
         self.assertEqual(sorted(response.status_code for response in responses), [200] + [404] * 9)
         self.assertEqual(activities["Test Club"]["participants"], [])
+
+    def test_email_is_required_for_signup_and_unregister(self):
+        for method in (self.client.post, self.client.delete):
+            with self.subTest(method=method.__name__):
+                response = method("/activities/Test Club/signup")
+                self.assertEqual(response.status_code, 422)
+                self.assertEqual(activities["Test Club"]["participants"], [])
+
+    def test_encoded_activity_and_email_can_be_registered_and_unregistered(self):
+        activity = "Art & Design"
+        email = "student+art@example.com"
+        activities[activity] = {"participants": []}
+        url = f"/activities/{quote(activity, safe='')}/signup"
+
+        signup = self.client.post(url, params={"email": email})
+        self.assertEqual(signup.status_code, 200)
+        self.assertEqual(activities[activity]["participants"], [email])
+
+        unregister = self.client.delete(url, params={"email": email})
+        self.assertEqual(unregister.status_code, 200)
+        self.assertEqual(activities[activity]["participants"], [])
 
 
 if __name__ == "__main__":
